@@ -27,6 +27,17 @@ services:
     networks:
       - app-network
 
+  identity-service:
+    build:
+      context: ./identity-service
+      dockerfile: Dockerfile
+    environment:
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
+    expose:
+      - "8083"
+    networks:
+      - app-network
+
 networks:
   app-network:
     driver: bridge
