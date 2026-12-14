@@ -1,0 +1,10 @@
+.env
+.env.local
+target/
+node_modules/
+.next/
+.idea/
+.vscode/
+*.iml
+*.log
+.DS_Store
