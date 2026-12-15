@@ -3,6 +3,7 @@
 import {
     createContext,
     useContext,
+    useEffect,
     useState,
     type ReactNode,
 } from "react";
@@ -34,6 +35,14 @@ export function Providers({ children }: { children: ReactNode }) {
     }
 
     const [idToken, setIdTokenState] = useState<string | null>(null);
+
+    useEffect(() => {
+        const handleUnauthorized = () => setIdTokenState(null);
+
+        window.addEventListener("auth:unauthorized", handleUnauthorized);
+        return () =>
+            window.removeEventListener("auth:unauthorized", handleUnauthorized);
+    }, []);
 
     return (
         <GoogleOAuthProvider clientId={clientId}>
