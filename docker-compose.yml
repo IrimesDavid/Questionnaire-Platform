@@ -12,18 +12,31 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock:ro
     networks:
       - app-network
+    restart: unless-stopped
 
   postgres:
     image: postgres:16
     environment:
+      POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
     volumes:
       - postgres-data:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
     networks:
       - app-network
 
   rabbitmq:
     image: rabbitmq:3-management
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
     networks:
       - app-network
 
@@ -37,6 +50,50 @@ services:
       - "8083"
     networks:
       - app-network
+    labels:
+      - traefik.enable=false
+
+  questionnaire-service:
+    build:
+      context: ./questionnaire-service
+      dockerfile: Dockerfile
+    environment:
+      DB_IP: ${QUESTIONNAIRE_DB_IP}
+      DB_PORT: 5432
+      DB_USER: ${POSTGRES_USER}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      DB_NAME: ${QUESTIONNAIRE_DB}
+      RABBIT_URL: amqp://guest:guest@rabbitmq:5672
+    expose:
+      - "8081"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - app-network
+    labels:
+      - traefik.enable=true
+
+      - traefik.http.middlewares.auth.forwardauth.address=http://identity-service:8083/auth/verify
+      - traefik.http.middlewares.auth.forwardauth.authResponseHeaders=X-User-Sub,X-User-Email
+      - traefik.http.middlewares.nouser.headers.customrequestheaders.X-User-Sub=
+      - traefik.http.middlewares.nouser.headers.customrequestheaders.X-User-Email=
+
+      - traefik.http.services.questionnaire-service.loadbalancer.server.port=8081
+
+      - traefik.http.routers.questionnaire-public.rule=PathPrefix(`/api/public/questionnaires`)
+      - traefik.http.routers.questionnaire-public.entrypoints=web
+      - traefik.http.routers.questionnaire-public.service=questionnaire-service
+      - traefik.http.routers.questionnaire-public.middlewares=nouser
+      - traefik.http.routers.questionnaire-public.priority=100
+
+      - traefik.http.routers.questionnaire-protected.rule=PathPrefix(`/api/questionnaires`) || PathPrefix(`/api/creators`)
+      - traefik.http.routers.questionnaire-protected.entrypoints=web
+      - traefik.http.routers.questionnaire-protected.service=questionnaire-service
+      - traefik.http.routers.questionnaire-protected.middlewares=auth
+      - traefik.http.routers.questionnaire-protected.priority=50
 
 networks:
   app-network:
