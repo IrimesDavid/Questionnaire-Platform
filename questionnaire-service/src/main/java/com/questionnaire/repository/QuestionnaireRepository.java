@@ -11,10 +11,10 @@ import java.util.UUID;
 
 public interface QuestionnaireRepository extends JpaRepository<Questionnaire, UUID> {
 
-    @EntityGraph(attributePaths = {"questions", "questions.options"})
+    @EntityGraph(attributePaths = "questions")
     Optional<Questionnaire> findByIdAndCreatorSub(UUID id, String creatorSub);
 
-    @EntityGraph(attributePaths = {"questions", "questions.options"})
+    @EntityGraph(attributePaths = "questions")
     Optional<Questionnaire> findById(UUID id);
 
     List<Questionnaire> findByCreatorSubOrderByCreatedAtDesc(String creatorSub);
