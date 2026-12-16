@@ -1,4 +1,4 @@
-package com.questionnaire;
+package com.response;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;

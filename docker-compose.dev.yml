@@ -1,13 +1,17 @@
 services: {
   identity-service:
     ports:
-      - "127.0.0.1:8083:8083"
+      - "127.0.0.1:9093:8083"
 
-    questionnaire-service:
-      ports:
-        - "127.0.0.1:8081:8081"
+  questionnaire-service:
+    ports:
+      - "127.0.0.1:9091:8081"
+  
+  response-service:
+    ports:
+      - "127.0.0.1:9092:8082"
 
-    rabbitmq:
-      ports:
-        - "127.0.0.1:15672:15672"
+  rabbitmq:
+    ports:
+      - "127.0.0.1:15672:15672" # Management UI
 }

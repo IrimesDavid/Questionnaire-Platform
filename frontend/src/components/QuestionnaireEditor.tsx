@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { GoogleLogin } from "@react-oauth/google";
 import {
     questionnaireApi,
     type QuestionRequest,
@@ -13,7 +14,8 @@ import { ApiError } from "@/lib/api";
 
 interface QuestionnaireEditorProps {
     questionnaire: QuestionnaireResponse;
-    idToken: string;
+    idToken: string | null;
+    onToken: (token: string) => void;
     onSaved: (questionnaire: QuestionnaireResponse) => void;
     onClose: () => void;
 }
@@ -95,6 +97,7 @@ function newQuestion(): EditorQuestion {
 export function QuestionnaireEditor({
     questionnaire,
     idToken,
+    onToken,
     onSaved,
     onClose,
 }: QuestionnaireEditorProps) {
@@ -107,6 +110,11 @@ export function QuestionnaireEditor({
     const [draggedKey, setDraggedKey] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
+    const [retryAfterAuth, setRetryAfterAuth] = useState<boolean | null>(null);
+    const failedToken = useRef<string | null>(null);
+    const saveRef = useRef<(publishAfterSave: boolean) => Promise<void>>(
+        async () => {},
+    );
 
     function updateQuestion(
         clientKey: string,
@@ -275,6 +283,11 @@ export function QuestionnaireEditor({
     }
 
     async function save(publishAfterSave = false) {
+        if (!idToken) {
+            setError("Sign in again before saving this questionnaire.");
+            return;
+        }
+
         const validationError = validate();
 
         if (validationError) {
@@ -301,6 +314,14 @@ export function QuestionnaireEditor({
 
             onSaved(saved);
         } catch (requestError) {
+            if (
+                requestError instanceof ApiError &&
+                requestError.status === 401
+            ) {
+                failedToken.current = idToken;
+                setRetryAfterAuth(publishAfterSave);
+                return;
+            }
             setError(
                 requestError instanceof ApiError
                     ? requestError.message
@@ -311,33 +332,66 @@ export function QuestionnaireEditor({
         }
     }
 
+    saveRef.current = save;
+
+    useEffect(() => {
+        if (
+            idToken &&
+            retryAfterAuth !== null &&
+            idToken !== failedToken.current
+        ) {
+            const publishAfterSave = retryAfterAuth;
+            failedToken.current = null;
+            setRetryAfterAuth(null);
+            void saveRef.current(publishAfterSave);
+        }
+    }, [idToken, retryAfterAuth]);
+
     return (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/50 p-4 sm:p-8">
-            <div className="mx-auto max-w-4xl rounded-2xl bg-white shadow-xl">
-                <div className="flex items-center justify-between border-b px-6 py-4">
-                    <div>
-                        <p className="text-sm font-medium text-blue-600">
-                            Draft editor
-                        </p>
-                        <h2 className="text-xl font-semibold">
-                            Edit questionnaire
-                        </h2>
-                    </div>
-                    <button
-                        className="rounded-lg border px-3 py-2 text-sm hover:bg-slate-50"
-                        onClick={onClose}
-                        type="button"
-                    >
-                        Close
-                    </button>
+        <div
+            className="fixed inset-0 z-50 overflow-y-auto bg-ink/55 p-4 sm:p-8"
+            onClick={onClose}
+        >
+            <div
+                className="card mx-auto max-w-5xl"
+                onClick={(event) => event.stopPropagation()}
+            >
+                <div className="border-b border-line px-6 py-5">
+                    <p className="text-sm font-semibold tracking-wide text-teal uppercase">
+                        Draft editor
+                    </p>
+                    <h2 className="mt-1 text-2xl text-ink">
+                        Edit questionnaire
+                    </h2>
+                    <p className="mt-2 text-sm text-muted">
+                        Click outside this form to leave without saving. Save draft or publish when you are done.
+                    </p>
                 </div>
 
                 <div className="space-y-6 p-6">
+                    {!idToken && (
+                        <section className="alert-warn">
+                            <p className="mb-3 text-sm">
+                                Your draft is still here. Sign in again to continue saving it.
+                            </p>
+                            <GoogleLogin
+                                onError={() => setError("Google sign-in failed.")}
+                                onSuccess={(result) => {
+                                    if (result.credential) {
+                                        onToken(result.credential);
+                                        setError("");
+                                    } else {
+                                        setError("Google did not return an ID token.");
+                                    }
+                                }}
+                            />
+                        </section>
+                    )}
                     <div className="grid gap-4">
                         <label className="grid gap-1">
                             <span className="text-sm font-medium">Title</span>
                             <input
-                                className="rounded-lg border px-3 py-2"
+                                className="field"
                                 maxLength={200}
                                 onChange={(event) =>
                                     setState((current) => ({
@@ -354,7 +408,7 @@ export function QuestionnaireEditor({
                                 Description
                             </span>
                             <textarea
-                                className="min-h-24 rounded-lg border px-3 py-2"
+                                className="field min-h-24"
                                 maxLength={2000}
                                 onChange={(event) =>
                                     setState((current) => ({
@@ -386,7 +440,7 @@ export function QuestionnaireEditor({
                         <div className="flex items-center justify-between">
                             <h3 className="font-semibold">Questions</h3>
                             <button
-                                className="rounded-lg bg-slate-900 px-3 py-2 text-sm text-white hover:bg-slate-700"
+                                className="btn btn-ink"
                                 onClick={() =>
                                     setState((current) => ({
                                         ...current,
@@ -403,7 +457,7 @@ export function QuestionnaireEditor({
                         </div>
 
                         {state.questions.length === 0 && (
-                            <p className="rounded-lg border border-dashed p-6 text-center text-sm text-slate-500">
+                            <p className="rounded-xl border border-dashed border-line p-6 text-center text-sm text-muted">
                                 Add a question to start building this
                                 questionnaire.
                             </p>
@@ -411,7 +465,7 @@ export function QuestionnaireEditor({
 
                         {state.questions.map((question, index) => (
                             <section
-                                className="rounded-xl border bg-slate-50 p-4"
+                                className="rounded-xl border border-line bg-surface-muted p-4"
                                 draggable
                                 key={question.clientKey}
                                 onDragEnd={() => setDraggedKey(null)}
@@ -428,7 +482,7 @@ export function QuestionnaireEditor({
                                 <div className="mb-4 flex items-start gap-3">
                                     <span
                                         aria-label="Drag to reorder"
-                                        className="cursor-grab select-none text-xl text-slate-400"
+                                        className="cursor-grab select-none text-xl text-muted"
                                         title="Drag to reorder"
                                     >
                                         ⋮⋮
@@ -437,7 +491,7 @@ export function QuestionnaireEditor({
                                         <div className="flex gap-3">
                                             <select
                                                 aria-label={`Question ${index + 1} type`}
-                                                className="rounded-lg border bg-white px-3 py-2"
+                                                className="field min-w-0 flex-1"
                                                 onChange={(event) =>
                                                     changeQuestionType(
                                                         question.clientKey,
@@ -456,10 +510,10 @@ export function QuestionnaireEditor({
                                                     </option>
                                                 ))}
                                             </select>
-
+                                            
                                             <input
                                                 aria-label={`Question ${index + 1}`}
-                                                className="min-w-0 flex-1 rounded-lg border bg-white px-3 py-2"
+                                                className="field min-w-0 flex-1"
                                                 onChange={(event) =>
                                                     updateQuestion(
                                                         question.clientKey,
@@ -470,7 +524,7 @@ export function QuestionnaireEditor({
                                                         },
                                                     )
                                                 }
-                                                placeholder="Question text"
+                                                placeholder="Insert question text"
                                                 value={question.text}
                                             />
                                         </div>
@@ -507,7 +561,7 @@ export function QuestionnaireEditor({
                                                         >
                                                             <input
                                                                 aria-label={`Option ${optionIndex + 1}`}
-                                                                className="min-w-0 flex-1 rounded-lg border bg-white px-3 py-2"
+                                                                className="field min-w-0 flex-1"
                                                                 onChange={(
                                                                     event,
                                                                 ) =>
@@ -524,7 +578,7 @@ export function QuestionnaireEditor({
                                                                 }
                                                             />
                                                             <button
-                                                                className="rounded-lg border px-3 text-sm text-red-600 hover:bg-red-50"
+                                                                className="btn btn-danger"
                                                                 onClick={() =>
                                                                     removeOption(
                                                                         question.clientKey,
@@ -539,7 +593,7 @@ export function QuestionnaireEditor({
                                                     ),
                                                 )}
                                                 <button
-                                                    className="text-sm font-medium text-blue-600"
+                                                    className="btn btn-text"
                                                     onClick={() =>
                                                         addOption(
                                                             question.clientKey,
@@ -557,7 +611,7 @@ export function QuestionnaireEditor({
                                                 <label className="grid gap-1 text-sm">
                                                     Minimum
                                                     <input
-                                                        className="rounded-lg border bg-white px-3 py-2"
+                                                        className="field"
                                                         min={0}
                                                         onChange={(event) =>
                                                             updateQuestion(
@@ -582,7 +636,7 @@ export function QuestionnaireEditor({
                                                 <label className="grid gap-1 text-sm">
                                                     Maximum
                                                     <input
-                                                        className="rounded-lg border bg-white px-3 py-2"
+                                                        className="field"
                                                         min={1}
                                                         onChange={(event) =>
                                                             updateQuestion(
@@ -610,7 +664,7 @@ export function QuestionnaireEditor({
 
                                     <button
                                         aria-label={`Remove question ${index + 1}`}
-                                        className="rounded-lg border px-3 py-2 text-sm text-red-600 hover:bg-red-50"
+                                        className="btn btn-danger"
                                         onClick={() =>
                                             setState((current) => ({
                                                 ...current,
@@ -633,25 +687,25 @@ export function QuestionnaireEditor({
 
                     {error && (
                         <p
-                            className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700"
+                            className="alert-error text-sm"
                             role="alert"
                         >
                             {error}
                         </p>
                     )}
 
-                    <div className="flex flex-wrap justify-end gap-3 border-t pt-4">
+                    <div className="flex flex-wrap justify-end gap-3 border-t border-line pt-4">
                         <button
-                            className="rounded-lg border px-4 py-2 text-sm hover:bg-slate-50 disabled:opacity-50"
-                            disabled={busy}
+                            className="btn btn-ghost disabled:opacity-50"
+                            disabled={busy || !idToken}
                             onClick={() => void save(false)}
                             type="button"
                         >
                             Save draft
                         </button>
                         <button
-                            className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
-                            disabled={busy}
+                            className="btn btn-primary disabled:opacity-50"
+                            disabled={busy || !idToken}
                             onClick={() => void save(true)}
                             type="button"
                         >
