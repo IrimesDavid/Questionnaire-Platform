@@ -57,7 +57,7 @@ interface AuthenticatedRequest {
 export const responseApi = {
     mine({ idToken }: AuthenticatedRequest, questionnaireId: string) {
         return apiFetch<ResponseResponse>(
-            `/api/respond/${questionnaireId}`,
+            `/api/responses/${questionnaireId}`,
             { idToken },
         );
     },
@@ -67,7 +67,7 @@ export const responseApi = {
         questionnaireId: string,
         request: ResponseRequest,
     ) {
-        return apiFetch<ResponseResponse>(`/api/respond/${questionnaireId}`, {
+        return apiFetch<ResponseResponse>(`/api/responses/${questionnaireId}`, {
             idToken,
             method: "POST",
             body: JSON.stringify(request),
@@ -79,7 +79,7 @@ export const responseApi = {
         questionnaireId: string,
         request: ResponseRequest,
     ) {
-        return apiFetch<ResponseResponse>(`/api/respond/${questionnaireId}`, {
+        return apiFetch<ResponseResponse>(`/api/responses/${questionnaireId}`, {
             idToken,
             method: "PUT",
             body: JSON.stringify(request),

@@ -1,0 +1,53 @@
+%% Diagram 1 — System architecture
+flowchart LR
+    U[Browser / user]
+    FE[Next.js frontend<br/>local development server]
+    GW[Traefik<br/>HTTP entry point :80]
+    SW[Swagger UI container<br/>/docs]
+    ID[Identity Service<br/>Google ID-token verification]
+    QS[Questionnaire Service]
+    RS[Response Service]
+    QDB[(questionnaire_db<br/>PostgreSQL)]
+    RDB[(response_db<br/>PostgreSQL)]
+    MQ[(RabbitMQ)]
+
+    U --> FE
+    FE -->|API rewrite /api/*| GW
+    U -->|Swagger UI| GW
+    GW --> SW
+    SW -->|Try it out| GW
+
+    GW -->|ForwardAuth for protected routes| ID
+    ID -->|Allow + X-User-Sub / X-User-Email, or 401| GW
+    GW -->|Public questionnaire routes| QS
+    GW -->|Authenticated creator routes| QS
+    GW -->|Authenticated response and results routes| RS
+
+    QS --> QDB
+    RS --> RDB
+    RS -->|Internal HTTP: definition and ownership lookup| QS
+    QS -->|QuestionnaireDeleted event| MQ
+    MQ -->|Deletion listener| RS
+
+%% Diagram 2 — Response submission sequence
+sequenceDiagram
+    actor Respondent
+    participant Web as Browser / Swagger UI
+    participant Gateway as Traefik
+    participant Identity as Identity Service
+    participant Response as Response Service
+    participant Questionnaire as Questionnaire Service
+    participant DB as response_db
+
+    Respondent->>Web: Submit answers with Google ID token
+    Web->>Gateway: POST /api/responses/{id}
+    Gateway->>Identity: ForwardAuth /auth/verify
+    Identity-->>Gateway: 200 + verified identity headers (or 401)
+    Gateway->>Response: Forward request + X-User-Sub / X-User-Email
+    Response->>Questionnaire: GET public questionnaire definition
+    Questionnaire-->>Response: Status, questions, option IDs
+    Response->>Response: Validate answers; derive keyed respondent ID
+    Response->>DB: Check existing response; insert if new
+    DB-->>Response: Saved response (unique questionnaire/respondent key)
+    Response-->>Web: 201 Created + response DTO
+    Note over Response,DB: Existing response or a uniqueness conflict returns 409.

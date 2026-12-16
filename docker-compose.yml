@@ -17,6 +17,8 @@ services:
 
   rabbitmq:
     image: rabbitmq:3-management
+    ports:
+      - "16672:15672" # Management UI accessible at http://localhost:16672
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
       interval: 5s
@@ -24,6 +26,26 @@ services:
       retries: 10
     networks:
       - app-network
+
+  swagger-ui: # accessible at http://localhost/docs/
+    image: swaggerapi/swagger-ui:latest
+    networks:
+      - app-network
+    environment:
+      URLS: "[
+        { url: '/docs/questionnaire/v3/api-docs', name: 'Questionnaire Service' },
+        { url: '/docs/response/v3/api-docs', name: 'Response Service' },
+        { url: '/docs/identity/v3/api-docs', name: 'Identity Service' }
+      ]"
+    labels:
+      - traefik.enable=true
+      - traefik.http.services.swagger-ui.loadbalancer.server.port=8080
+      - traefik.http.routers.swagger-ui.rule=PathPrefix(`/docs`)
+      - traefik.http.routers.swagger-ui.entrypoints=web
+      - traefik.http.routers.swagger-ui.service=swagger-ui
+      - traefik.http.routers.swagger-ui.priority=10
+      - traefik.http.middlewares.swagger-ui-strip.stripprefix.prefixes=/docs
+      - traefik.http.routers.swagger-ui.middlewares=swagger-ui-strip
 
 #-----------------------------------------------------------------------------------------
 
@@ -66,6 +88,13 @@ services:
       - traefik.http.routers.questionnaire-protected.middlewares=auth
       - traefik.http.routers.questionnaire-protected.priority=50
 
+      - traefik.http.routers.questionnaire-docs.rule=Path(`/docs/questionnaire/v3/api-docs`)
+      - traefik.http.routers.questionnaire-docs.entrypoints=web
+      - traefik.http.routers.questionnaire-docs.service=questionnaire-service
+      - traefik.http.routers.questionnaire-docs.priority=100
+      - traefik.http.middlewares.questionnaire-docs-strip.stripprefix.prefixes=/docs/questionnaire
+      - traefik.http.routers.questionnaire-docs.middlewares=questionnaire-docs-strip
+
   response-service:
     build:
       context: ./response-service
@@ -96,10 +125,17 @@ services:
 
       - traefik.http.services.response-service.loadbalancer.server.port=8082
 
-      - traefik.http.routers.response-protected.rule=PathPrefix(`/api/respond`) || PathPrefix(`/api/results`)
+      - traefik.http.routers.response-protected.rule=PathPrefix(`/api/responses`) || PathPrefix(`/api/results`)
       - traefik.http.routers.response-protected.entrypoints=web
       - traefik.http.routers.response-protected.service=response-service
       - traefik.http.routers.response-protected.middlewares=auth
+
+      - traefik.http.routers.response-docs.rule=Path(`/docs/response/v3/api-docs`)
+      - traefik.http.routers.response-docs.entrypoints=web
+      - traefik.http.routers.response-docs.service=response-service
+      - traefik.http.routers.response-docs.priority=100
+      - traefik.http.middlewares.response-docs-strip.stripprefix.prefixes=/docs/response
+      - traefik.http.routers.response-docs.middlewares=response-docs-strip
 
   identity-service:
     build:
@@ -111,8 +147,23 @@ services:
       - "8083"
     networks:
       - app-network
-    labels:
-      - traefik.enable=false
+    labels: # in production delete everything and set traefik.enable=false for this service
+      - traefik.enable=true
+
+        # Swagger UI for Identity Service
+      - traefik.http.services.identity-service.loadbalancer.server.port=8083
+      - traefik.http.routers.identity-docs.rule=Path(`/docs/identity/v3/api-docs`)
+      - traefik.http.routers.identity-docs.entrypoints=web
+      - traefik.http.routers.identity-docs.service=identity-service
+      - traefik.http.routers.identity-docs.priority=100
+      - traefik.http.middlewares.identity-docs-strip.stripprefix.prefixes=/docs/identity
+      - traefik.http.routers.identity-docs.middlewares=identity-docs-strip
+
+      # Expose the /auth endpoint to check functionality in Swagger UI
+      - traefik.http.routers.identity-api.rule=PathPrefix(`/auth`)
+      - traefik.http.routers.identity-api.entrypoints=web
+      - traefik.http.routers.identity-api.service=identity-service
+      - traefik.http.routers.identity-api.priority=50
 
 #-----------------------------------------------------------------------------------------
 

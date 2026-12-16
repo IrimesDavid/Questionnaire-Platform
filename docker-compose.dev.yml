@@ -1,8 +1,4 @@
 services: {
-  identity-service:
-    ports:
-      - "127.0.0.1:9093:8083"
-
   questionnaire-service:
     ports:
       - "127.0.0.1:9091:8081"
@@ -10,8 +6,10 @@ services: {
   response-service:
     ports:
       - "127.0.0.1:9092:8082"
-
-  rabbitmq:
+  
+  identity-service:
     ports:
-      - "127.0.0.1:15672:15672" # Management UI
+      - "127.0.0.1:9093:8083"
 }
+
+# run `docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d` to expose the services on localhost for development purposes

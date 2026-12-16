@@ -5,6 +5,7 @@ import com.questionnaire.model.dto.response.PublicQuestionnaireResponse;
 import com.questionnaire.model.dto.response.QuestionnaireResponse;
 import com.questionnaire.model.dto.response.QuestionnaireSummaryResponse;
 import com.questionnaire.service.QuestionnaireService;
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -100,6 +101,7 @@ public class QuestionnaireController {
         return ResponseEntity.noContent().build();
     }
 
+    @SecurityRequirements() // override global requirement to not show a lock icon in Swagger UI
     @GetMapping("/api/public/questionnaires/{id}")
     public PublicQuestionnaireResponse getPublic(@PathVariable UUID id) {
         return service.getPublic(id);

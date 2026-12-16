@@ -27,7 +27,7 @@ public class ResponseController {
         this.service = service;
     }
 
-    @GetMapping("/api/respond/{id}")
+    @GetMapping("/api/responses/{id}")
     public ResponseResponse get(
             @PathVariable UUID id,
             @RequestHeader("X-User-Sub") String sub
@@ -35,7 +35,7 @@ public class ResponseController {
         return service.getMine(id, sub);
     }
 
-    @PostMapping("/api/respond/{id}")
+    @PostMapping("/api/responses/{id}")
     public ResponseEntity<ResponseResponse> submit(
             @PathVariable UUID id,
             @RequestHeader("X-User-Sub") String sub,
@@ -46,7 +46,7 @@ public class ResponseController {
                 .body(service.submit(id, sub, request));
     }
 
-    @PutMapping("/api/respond/{id}")
+    @PutMapping("/api/responses/{id}")
     public ResponseResponse edit(
             @PathVariable UUID id,
             @RequestHeader("X-User-Sub") String sub,
