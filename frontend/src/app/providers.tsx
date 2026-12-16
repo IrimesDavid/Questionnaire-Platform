@@ -16,6 +16,7 @@ type AuthContextValue = {
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
+const TOKEN_STORAGE_KEY = "questionnaire-platform-id-token";
 
 export function useAuth() {
     const context = useContext(AuthContext);
@@ -37,7 +38,12 @@ export function Providers({ children }: { children: ReactNode }) {
     const [idToken, setIdTokenState] = useState<string | null>(null);
 
     useEffect(() => {
-        const handleUnauthorized = () => setIdTokenState(null);
+        setIdTokenState(window.sessionStorage.getItem(TOKEN_STORAGE_KEY));
+
+        const handleUnauthorized = () => {
+            window.sessionStorage.removeItem(TOKEN_STORAGE_KEY);
+            setIdTokenState(null);
+        };
 
         window.addEventListener("auth:unauthorized", handleUnauthorized);
         return () =>
@@ -49,8 +55,14 @@ export function Providers({ children }: { children: ReactNode }) {
             <AuthContext.Provider
                 value={{
                     idToken,
-                    setIdToken: (token) => setIdTokenState(token),
-                    signOut: () => setIdTokenState(null),
+                    setIdToken: (token) => {
+                        window.sessionStorage.setItem(TOKEN_STORAGE_KEY, token);
+                        setIdTokenState(token);
+                    },
+                    signOut: () => {
+                        window.sessionStorage.removeItem(TOKEN_STORAGE_KEY);
+                        setIdTokenState(null);
+                    },
                 }}
             >
                 {children}

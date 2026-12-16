@@ -1,6 +1,17 @@
 import type { Metadata } from "next";
+import { Fraunces, Outfit } from "next/font/google";
 import "./globals.css";
 import { Providers } from "./providers";
+
+const outfit = Outfit({
+    subsets: ["latin"],
+    variable: "--font-outfit",
+});
+
+const fraunces = Fraunces({
+    subsets: ["latin"],
+    variable: "--font-fraunces",
+});
 
 export const metadata: Metadata = {
     title: "Questionnaire Platform",
@@ -8,15 +19,15 @@ export const metadata: Metadata = {
 };
 
 export default function RootLayout({
-                                       children,
-                                   }: Readonly<{
+    children,
+}: Readonly<{
     children: React.ReactNode;
 }>) {
     return (
         <html lang="en">
-        <body>
-        <Providers>{children}</Providers>
-        </body>
+            <body className={`${outfit.variable} ${fraunces.variable} antialiased`}>
+                <Providers>{children}</Providers>
+            </body>
         </html>
     );
 }

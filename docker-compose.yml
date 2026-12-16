@@ -27,19 +27,6 @@ services:
 
 #-----------------------------------------------------------------------------------------
 
-  identity-service:
-    build:
-      context: ./identity-service
-      dockerfile: Dockerfile
-    environment:
-      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
-    expose:
-      - "8083"
-    networks:
-      - app-network
-    labels:
-      - traefik.enable=false
-
   questionnaire-service:
     build:
       context: ./questionnaire-service
@@ -51,8 +38,8 @@ services:
       DB_PASSWORD: ${POSTGRES_PASSWORD}
       DB_NAME: ${QUESTIONNAIRE_DB}
       RABBIT_URL: amqp://guest:guest@rabbitmq:5672
-    ports:
-      - "9091:8081"
+    expose:
+      - "8081"
     depends_on:
       questionnaire-db:
         condition: service_started
@@ -79,6 +66,54 @@ services:
       - traefik.http.routers.questionnaire-protected.middlewares=auth
       - traefik.http.routers.questionnaire-protected.priority=50
 
+  response-service:
+    build:
+      context: ./response-service
+      dockerfile: Dockerfile
+    environment:
+      DB_IP: ${RESPONSE_DB_IP}
+      DB_PORT: 5432
+      DB_USER: ${POSTGRES_USER}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      DB_NAME: ${RESPONSE_DB}
+      RABBIT_URL: amqp://guest:guest@rabbitmq:5672
+      HMAC_SECRET: ${HMAC_SECRET}
+      QUESTIONNAIRE_SERVICE_URL: http://questionnaire-service:8081
+    expose:
+      - "8082"
+    depends_on:
+      response-db:
+        condition: service_started
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - app-network
+    labels:
+      - traefik.enable=true
+
+      - traefik.http.middlewares.auth.forwardauth.address=http://identity-service:8083/auth/verify
+      - traefik.http.middlewares.auth.forwardauth.authResponseHeaders=X-User-Sub,X-User-Email
+
+      - traefik.http.services.response-service.loadbalancer.server.port=8082
+
+      - traefik.http.routers.response-protected.rule=PathPrefix(`/api/respond`) || PathPrefix(`/api/results`)
+      - traefik.http.routers.response-protected.entrypoints=web
+      - traefik.http.routers.response-protected.service=response-service
+      - traefik.http.routers.response-protected.middlewares=auth
+
+  identity-service:
+    build:
+      context: ./identity-service
+      dockerfile: Dockerfile
+    environment:
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
+    expose:
+      - "8083"
+    networks:
+      - app-network
+    labels:
+      - traefik.enable=false
+
 #-----------------------------------------------------------------------------------------
 
   questionnaire-db:
@@ -95,10 +130,25 @@ services:
       networks:
         - app-network
 
+  response-db:
+      image: postgres:16
+      container_name: response-db
+      environment:
+        - POSTGRES_USER=${POSTGRES_USER}
+        - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+        - POSTGRES_DB=${RESPONSE_DB}
+      ports:
+        - "6002:5432" # Expose so I can connect to IntelliJ for debugging
+      volumes:
+        - response_db_data:/var/lib/postgresql/data
+      networks:
+        - app-network
+
 #-----------------------------------------------------------------------------------------
 
 volumes:
   questionnaire_db_data:
+  response_db_data:
 
 networks:
   app-network:

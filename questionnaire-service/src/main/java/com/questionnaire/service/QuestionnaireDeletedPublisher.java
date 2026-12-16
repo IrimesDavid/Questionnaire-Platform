@@ -6,12 +6,11 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
+import static com.questionnaire.config.RabbitMqConfig.EXCHANGE;
+import static com.questionnaire.config.RabbitMqConfig.ROUTING_KEY;
+
 @Component
 public class QuestionnaireDeletedPublisher {
-
-    public static final String EXCHANGE = "questionnaire.events";
-    public static final String ROUTING_KEY = "questionnaire.deleted";
-
     private final RabbitTemplate rabbitTemplate;
 
     public QuestionnaireDeletedPublisher(RabbitTemplate rabbitTemplate) {

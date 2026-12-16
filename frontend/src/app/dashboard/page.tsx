@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { GoogleLogin } from "@react-oauth/google";
 import { ApiError } from "@/lib/api";
 import {
     questionnaireApi,
@@ -24,18 +25,18 @@ function formatDate(value: string | null) {
 
 function statusStyle(status: QuestionnaireSummaryResponse["status"]) {
     if (status === "OPEN") {
-        return "bg-green-100 text-green-700";
+        return "bg-teal-soft text-teal-dark";
     }
 
     if (status === "CLOSED") {
-        return "bg-slate-200 text-slate-700";
+        return "bg-surface-muted text-muted";
     }
 
-    return "bg-amber-100 text-amber-700";
+    return "bg-sand text-warn";
 }
 
 export default function Dashboard() {
-    const { idToken, signOut } = useAuth();
+    const { idToken, setIdToken, signOut } = useAuth();
     const router = useRouter();
     const [questionnaires, setQuestionnaires] = useState<
         QuestionnaireSummaryResponse[]
@@ -57,9 +58,7 @@ export default function Dashboard() {
         setError("");
 
         try {
-            setQuestionnaires(
-                await questionnaireApi.list({ idToken }),
-            );
+            setQuestionnaires(await questionnaireApi.list({ idToken }));
         } catch (requestError) {
             setError(
                 requestError instanceof ApiError
@@ -73,12 +72,13 @@ export default function Dashboard() {
 
     useEffect(() => {
         if (!idToken) {
-            router.replace("/");
+            setLoading(false);
             return;
         }
 
+        setLoading(true);
         void Promise.resolve().then(loadQuestionnaires);
-    }, [idToken, loadQuestionnaires, router]);
+    }, [idToken, loadQuestionnaires]);
 
     async function createQuestionnaire() {
         if (!idToken) {
@@ -137,6 +137,11 @@ export default function Dashboard() {
             return;
         }
 
+        if (questionnaire.status !== "DRAFT") {
+            router.push(`/dashboard/${questionnaire.id}`);
+            return;
+        }
+
         setBusyId(questionnaire.id);
         setError("");
 
@@ -189,8 +194,7 @@ export default function Dashboard() {
                               id: updated.id,
                               title: updated.title,
                               status: updated.status,
-                              responseEditing:
-                                  updated.responseEditing,
+                              responseEditing: updated.responseEditing,
                               createdAt: updated.createdAt,
                               publishedAt: updated.publishedAt,
                           }
@@ -224,20 +228,45 @@ export default function Dashboard() {
         setError("");
 
         try {
-            await questionnaireApi.delete(
-                { idToken },
-                questionnaire.id,
-            );
+            await questionnaireApi.delete({ idToken }, questionnaire.id);
             setQuestionnaires((current) =>
-                current.filter(
-                    (item) => item.id !== questionnaire.id,
-                ),
+                current.filter((item) => item.id !== questionnaire.id),
             );
         } catch (requestError) {
             setError(
                 requestError instanceof ApiError
                     ? requestError.message
                     : "The questionnaire could not be deleted.",
+            );
+        } finally {
+            setBusyId(null);
+        }
+    }
+
+    async function wipeDashboard() {
+        if (
+            !idToken ||
+            !window.confirm(
+                "Wipe Dashboard will permanently delete all of your questionnaires. They will be lost forever, and you will be signed out.",
+            )
+        ) {
+            return;
+        }
+
+        setBusyId("account");
+        setError("");
+        try {
+            await questionnaireApi.deleteMyCreatorData({ idToken });
+            setQuestionnaires([]);
+            setFullQuestionnaire(null);
+            setSelected(null);
+            signOut();
+            router.replace("/");
+        } catch (requestError) {
+            setError(
+                requestError instanceof ApiError
+                    ? requestError.message
+                    : "Your account data could not be deleted.",
             );
         } finally {
             setBusyId(null);
@@ -282,137 +311,146 @@ export default function Dashboard() {
         );
     }
 
-    if (!idToken) {
-        return null;
-    }
+    const actions = idToken ? (
+        <>
+            <button
+                className="btn btn-surface w-full"
+                disabled={busyId === "new"}
+                onClick={() => void createQuestionnaire()}
+                type="button"
+            >
+                New questionnaire
+            </button>
+            <button
+                className="btn btn-ghost w-full"
+                onClick={signOut}
+                type="button"
+            >
+                Sign out
+            </button>
+            <button
+                className="btn btn-danger w-full"
+                disabled={busyId === "account"}
+                onClick={() => void wipeDashboard()}
+                type="button"
+            >
+                Wipe Dashboard
+            </button>
+        </>
+    ) : (
+        <GoogleLogin
+            onError={() => setError("Google sign-in failed.")}
+            onSuccess={(result) => {
+                if (result.credential) {
+                    setIdToken(result.credential);
+                    setError("");
+                } else {
+                    setError("Google did not return an ID token.");
+                }
+            }}
+        />
+    );
 
     return (
-        <main className="min-h-screen bg-slate-50 px-4 py-10 sm:px-6">
-            <div className="mx-auto max-w-6xl">
-                <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
-                    <div>
-                        <p className="text-sm font-medium text-blue-600">
+        <main className="app-shell">
+            <aside className="app-rail">
+                <div className="app-rail-inner flex flex-col justify-between gap-10">
+                    <div className="relative z-10">
+                        <p className="text-sm font-semibold tracking-[0.2em] uppercase text-sand">
                             Questionnaire platform
                         </p>
-                        <h1 className="text-3xl font-bold">
+                        <h1 className="mt-4 text-4xl leading-tight text-surface sm:text-5xl">
                             My questionnaires
                         </h1>
+                        <p className="mt-4 max-w-md text-sand/90">
+                            Create drafts, publish when you are ready, and review answers from a single list.
+                        </p>
                     </div>
 
-                    <div className="flex gap-3">
-                        <button
-                            className="rounded-lg bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-700 disabled:opacity-50"
-                            disabled={busyId === "new"}
-                            onClick={() => void createQuestionnaire()}
-                            type="button"
-                        >
-                            New questionnaire
-                        </button>
-                        <button
-                            className="rounded-lg border bg-white px-4 py-2 hover:bg-slate-100"
-                            onClick={signOut}
-                            type="button"
-                        >
-                            Sign out
-                        </button>
+                    <div className="relative z-10 flex flex-col gap-3">
+                        {actions}
                     </div>
                 </div>
+            </aside>
+
+            <section className="app-content">
+                {!idToken && (
+                    <p className="alert-warn mb-6">
+                        Sign in again to continue. Your current dashboard state is preserved.
+                    </p>
+                )}
 
                 {error && (
-                    <p
-                        className="mb-6 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-red-700"
-                        role="alert"
-                    >
+                    <p className="alert-error mb-6" role="alert">
                         {error}
                     </p>
                 )}
 
                 {loading ? (
-                    <p className="text-slate-600">
-                        Loading questionnaires...
-                    </p>
+                    <p className="text-muted">Loading questionnaires...</p>
                 ) : questionnaires.length === 0 ? (
-                    <div className="rounded-2xl border border-dashed bg-white p-10 text-center">
-                        <h2 className="text-xl font-semibold">
-                            No questionnaires yet
-                        </h2>
-                        <p className="mt-2 text-slate-600">
+                    <div className="card border-dashed p-12 text-center">
+                        <h2 className="text-2xl text-ink">No questionnaires yet</h2>
+                        <p className="mt-2 text-muted">
                             Create your first questionnaire to get started.
                         </p>
                     </div>
                 ) : (
-                    <div className="grid gap-5 md:grid-cols-2">
+                    <div className="stack">
                         {questionnaires.map((questionnaire) => {
-                            const expanded =
-                                expandedId === questionnaire.id;
+                            const expanded = expandedId === questionnaire.id;
 
                             return (
                                 <article
-                                    className="rounded-2xl border bg-white shadow-sm"
+                                    className="card overflow-hidden"
                                     key={questionnaire.id}
                                 >
-                                    <div className="p-5">
+                                    <div className="p-6 sm:p-7">
                                         <div className="flex items-start justify-between gap-3">
                                             <div>
-                                                <h2 className="text-lg font-semibold">
+                                                <h2 className="text-2xl text-ink">
                                                     {questionnaire.title}
                                                 </h2>
-                                                <p className="mt-1 text-sm text-slate-500">
-                                                    Created{" "}
-                                                    {formatDate(
-                                                        questionnaire.createdAt,
-                                                    )}
+                                                <p className="mt-1 text-sm text-muted">
+                                                    Created {formatDate(questionnaire.createdAt)}
                                                 </p>
                                             </div>
                                             <span
-                                                className={`rounded-full px-3 py-1 text-xs font-semibold ${statusStyle(questionnaire.status)}`}
+                                                className={`badge ${statusStyle(questionnaire.status)}`}
                                             >
                                                 {questionnaire.status}
                                             </span>
                                         </div>
 
-                                        <div className="mt-5 flex flex-wrap gap-2">
+                                        <div className="mt-6 flex flex-wrap gap-2">
                                             <button
-                                                className="rounded-lg bg-slate-900 px-3 py-2 text-sm text-white hover:bg-slate-700 disabled:opacity-50"
-                                                disabled={
-                                                    busyId ===
-                                                    questionnaire.id
-                                                }
+                                                className="btn btn-ink"
+                                                disabled={busyId === questionnaire.id}
                                                 onClick={() =>
-                                                    void openQuestionnaire(
-                                                        questionnaire,
-                                                    )
+                                                    void openQuestionnaire(questionnaire)
                                                 }
                                                 type="button"
                                             >
-                                                {questionnaire.status ===
-                                                "DRAFT"
+                                                {questionnaire.status === "DRAFT"
                                                     ? "Edit"
-                                                    : "View"}
+                                                    : "View results"}
                                             </button>
                                             <button
-                                                className="rounded-lg border px-3 py-2 text-sm hover:bg-slate-50"
+                                                className="btn btn-ghost"
                                                 onClick={() =>
                                                     setExpandedId(
-                                                        expanded
-                                                            ? null
-                                                            : questionnaire.id,
+                                                        expanded ? null : questionnaire.id,
                                                     )
                                                 }
                                                 type="button"
                                             >
-                                                {expanded
-                                                    ? "Hide details"
-                                                    : "Details"}
+                                                {expanded ? "Hide details" : "Details"}
                                             </button>
-                                            {questionnaire.status ===
-                                                "OPEN" && (
+                                            {questionnaire.status === "OPEN" && (
                                                 <button
-                                                    className="rounded-lg border px-3 py-2 text-sm hover:bg-slate-50"
+                                                    className="btn btn-ghost"
                                                     onClick={() =>
-                                                        void copyPublicLink(
-                                                            questionnaire,
-                                                        )
+                                                        void copyPublicLink(questionnaire)
                                                     }
                                                     type="button"
                                                 >
@@ -423,23 +461,19 @@ export default function Dashboard() {
                                     </div>
 
                                     {expanded && (
-                                        <div className="border-t px-5 py-4 text-sm">
-                                            <dl className="grid gap-3 sm:grid-cols-2">
+                                        <div className="border-t border-line bg-surface-muted px-6 py-5 text-sm sm:px-7">
+                                            <dl className="grid gap-4">
                                                 <div>
-                                                    <dt className="text-slate-500">
-                                                        Published
-                                                    </dt>
-                                                    <dd>
-                                                        {formatDate(
-                                                            questionnaire.publishedAt,
-                                                        )}
+                                                    <dt className="text-muted">Published</dt>
+                                                    <dd className="mt-1 font-medium">
+                                                        {formatDate(questionnaire.publishedAt)}
                                                     </dd>
                                                 </div>
                                                 <div>
-                                                    <dt className="text-slate-500">
+                                                    <dt className="text-muted">
                                                         Response editing
                                                     </dt>
-                                                    <dd>
+                                                    <dd className="mt-1 font-medium">
                                                         {questionnaire.responseEditing
                                                             ? "Allowed"
                                                             : "Not allowed"}
@@ -447,14 +481,12 @@ export default function Dashboard() {
                                                 </div>
                                             </dl>
 
-                                            <div className="mt-4 flex flex-wrap gap-2">
-                                                {questionnaire.status ===
-                                                    "DRAFT" && (
+                                            <div className="mt-5 flex flex-wrap gap-2">
+                                                {questionnaire.status === "DRAFT" && (
                                                     <button
-                                                        className="rounded-lg bg-blue-600 px-3 py-2 text-white hover:bg-blue-700 disabled:opacity-50"
+                                                        className="btn btn-primary"
                                                         disabled={
-                                                            busyId ===
-                                                            questionnaire.id
+                                                            busyId === questionnaire.id
                                                         }
                                                         onClick={() =>
                                                             void changeStatus(
@@ -467,13 +499,11 @@ export default function Dashboard() {
                                                         Publish
                                                     </button>
                                                 )}
-                                                {questionnaire.status ===
-                                                    "OPEN" && (
+                                                {questionnaire.status === "OPEN" && (
                                                     <button
-                                                        className="rounded-lg border px-3 py-2 hover:bg-slate-50 disabled:opacity-50"
+                                                        className="btn btn-ghost"
                                                         disabled={
-                                                            busyId ===
-                                                            questionnaire.id
+                                                            busyId === questionnaire.id
                                                         }
                                                         onClick={() =>
                                                             void changeStatus(
@@ -487,10 +517,9 @@ export default function Dashboard() {
                                                     </button>
                                                 )}
                                                 <button
-                                                    className="rounded-lg border border-red-200 px-3 py-2 text-red-600 hover:bg-red-50 disabled:opacity-50"
+                                                    className="btn btn-danger"
                                                     disabled={
-                                                        busyId ===
-                                                        questionnaire.id
+                                                        busyId === questionnaire.id
                                                     }
                                                     onClick={() =>
                                                         void deleteQuestionnaire(
@@ -509,11 +538,12 @@ export default function Dashboard() {
                         })}
                     </div>
                 )}
-            </div>
+            </section>
 
             {fullQuestionnaire && selected && (
                 <QuestionnaireEditor
                     idToken={idToken}
+                    onToken={setIdToken}
                     questionnaire={fullQuestionnaire}
                     onClose={() => {
                         setFullQuestionnaire(null);
@@ -521,10 +551,8 @@ export default function Dashboard() {
                     }}
                     onSaved={(updated) => {
                         savedQuestionnaire(updated);
-                        if (updated.status !== "DRAFT") {
-                            setFullQuestionnaire(null);
-                            setSelected(null);
-                        }
+                        setFullQuestionnaire(null);
+                        setSelected(null);
                     }}
                 />
             )}

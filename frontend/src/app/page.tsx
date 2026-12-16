@@ -10,44 +10,77 @@ export default function Home() {
     const [error, setError] = useState("");
 
     return (
-        <main className="mx-auto flex min-h-screen max-w-3xl flex-col items-center justify-center gap-6 px-6 text-center">
-            <h1 className="text-4xl font-bold">Questionnaire Platform</h1>
-            <p className="text-gray-600">
-                Sign in with Google to continue to your dashboard.
-            </p>
-
-            {idToken ? (
-                <div className="flex items-center gap-4">
-                    <Link
-                        className="rounded bg-blue-600 px-4 py-2 text-white hover:bg-blue-700"
-                        href="/dashboard"
-                    >
-                        Go to Dashboard
-                    </Link>
-                    <button
-                        className="rounded border px-4 py-2 hover:bg-gray-100"
-                        onClick={signOut}
-                        type="button"
-                    >
-                        Sign out
-                    </button>
+        <main className="app-shell">
+            <aside className="app-rail flex flex-col justify-between">
+                <div className="relative z-10 max-w-md">
+                    <p className="text-sm font-semibold tracking-[0.2em] uppercase text-sand">
+                        Create and collect
+                    </p>
+                    <h1 className="mt-4 text-5xl leading-tight text-surface">
+                        Questionnaire Platform
+                    </h1>
+                    <p className="mt-5 text-lg text-sand/90">
+                        Draft, publish, and gather answers from one workspace.
+                    </p>
                 </div>
-            ) : (
-                <GoogleLogin
-                    onSuccess={(response) => {
-                        if (!response.credential) {
-                            setError("Google did not return an ID token. Please try again.");
-                            return;
-                        }
+                <p className="relative z-10 mt-10 text-sm text-sand/80">
+                    Sign in with Google to manage questionnaires or answer one shared with you.
+                </p>
+            </aside>
 
-                        setIdToken(response.credential);
-                        setError("");
-                    }}
-                    onError={() => setError("Google sign-in failed. Please try again.")}
-                />
-            )}
+            <section className="app-content flex items-center">
+                <div className="card w-full p-8 sm:p-12">
+                    <p className="text-sm font-semibold tracking-wide text-teal uppercase">
+                        Welcome
+                    </p>
+                    <h2 className="mt-2 text-3xl text-ink">
+                        Sign in to continue
+                    </h2>
+                    <p className="mt-3 text-muted">
+                        Use Google to open your dashboard or return to a questionnaire you already started.
+                    </p>
 
-            {error && <p className="text-red-600">{error}</p>}
+                    <div className="mt-8">
+                        {idToken ? (
+                            <div className="flex flex-wrap gap-3">
+                                <Link className="btn btn-primary" href="/dashboard">
+                                    Go to Dashboard
+                                </Link>
+                                <button
+                                    className="btn btn-ghost"
+                                    onClick={signOut}
+                                    type="button"
+                                >
+                                    Sign out
+                                </button>
+                            </div>
+                        ) : (
+                            <GoogleLogin
+                                onSuccess={(response) => {
+                                    if (!response.credential) {
+                                        setError(
+                                            "Google did not return an ID token. Please try again.",
+                                        );
+                                        return;
+                                    }
+
+                                    setIdToken(response.credential);
+                                    setError("");
+                                }}
+                                onError={() =>
+                                    setError("Google sign-in failed. Please try again.")
+                                }
+                            />
+                        )}
+                    </div>
+
+                    {error && (
+                        <p className="alert-error mt-6" role="alert">
+                            {error}
+                        </p>
+                    )}
+                </div>
+            </section>
         </main>
     );
 }
