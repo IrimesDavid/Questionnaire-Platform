@@ -16,6 +16,7 @@ import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.BatchSize;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -61,6 +62,7 @@ public class Question {
             fetch = FetchType.LAZY
     )
     @OrderBy("position ASC")
+    @BatchSize(size = 50) // fetch in one go/query the options for up to 50 questions
     private List<QuestionOption> options = new ArrayList<>();
 
     public Question(

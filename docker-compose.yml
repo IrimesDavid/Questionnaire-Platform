@@ -1,10 +1,11 @@
 services:
   traefik:
-    image: traefik:v3.2
+    image: traefik:v3.6.2
     command:
       - --providers.docker=true
       - --providers.docker.exposedbydefault=false
       - --providers.docker.endpoint=unix:///var/run/docker.sock
+      - --entrypoints.web.address=:80
       - --api.dashboard=false
     ports:
       - "80:80"
@@ -13,22 +14,6 @@ services:
     networks:
       - app-network
     restart: unless-stopped
-
-  postgres:
-    image: postgres:16
-    environment:
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-    volumes:
-      - postgres-data:/var/lib/postgresql/data
-      - ./postgres/init:/docker-entrypoint-initdb.d:ro
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER}"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-    networks:
-      - app-network
 
   rabbitmq:
     image: rabbitmq:3-management
@@ -39,6 +24,8 @@ services:
       retries: 10
     networks:
       - app-network
+
+#-----------------------------------------------------------------------------------------
 
   identity-service:
     build:
@@ -64,11 +51,11 @@ services:
       DB_PASSWORD: ${POSTGRES_PASSWORD}
       DB_NAME: ${QUESTIONNAIRE_DB}
       RABBIT_URL: amqp://guest:guest@rabbitmq:5672
-    expose:
-      - "8081"
+    ports:
+      - "9091:8081"
     depends_on:
-      postgres:
-        condition: service_healthy
+      questionnaire-db:
+        condition: service_started
       rabbitmq:
         condition: service_healthy
     networks:
@@ -78,15 +65,12 @@ services:
 
       - traefik.http.middlewares.auth.forwardauth.address=http://identity-service:8083/auth/verify
       - traefik.http.middlewares.auth.forwardauth.authResponseHeaders=X-User-Sub,X-User-Email
-      - traefik.http.middlewares.nouser.headers.customrequestheaders.X-User-Sub=
-      - traefik.http.middlewares.nouser.headers.customrequestheaders.X-User-Email=
 
       - traefik.http.services.questionnaire-service.loadbalancer.server.port=8081
 
       - traefik.http.routers.questionnaire-public.rule=PathPrefix(`/api/public/questionnaires`)
       - traefik.http.routers.questionnaire-public.entrypoints=web
       - traefik.http.routers.questionnaire-public.service=questionnaire-service
-      - traefik.http.routers.questionnaire-public.middlewares=nouser
       - traefik.http.routers.questionnaire-public.priority=100
 
       - traefik.http.routers.questionnaire-protected.rule=PathPrefix(`/api/questionnaires`) || PathPrefix(`/api/creators`)
@@ -95,9 +79,27 @@ services:
       - traefik.http.routers.questionnaire-protected.middlewares=auth
       - traefik.http.routers.questionnaire-protected.priority=50
 
+#-----------------------------------------------------------------------------------------
+
+  questionnaire-db:
+      image: postgres:16
+      container_name: questionnaire-db
+      environment:
+        - POSTGRES_USER=${POSTGRES_USER}
+        - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+        - POSTGRES_DB=${QUESTIONNAIRE_DB}
+      ports:
+        - "6001:5432" # Expose so I can connect to IntelliJ for debugging
+      volumes:
+        - questionnaire_db_data:/var/lib/postgresql/data
+      networks:
+        - app-network
+
+#-----------------------------------------------------------------------------------------
+
+volumes:
+  questionnaire_db_data:
+
 networks:
   app-network:
     driver: bridge
-
-volumes:
-  postgres-data:
